@@ -424,6 +424,19 @@ impl Source {
         })
     }
 
+    pub fn selection_offset(&self, range: &Range<usize>, reversed: bool) -> usize {
+        // The head of a forward selection is exclusive. Stay inside the last
+        // selected token even when Vim includes its newline or a UTF-8 character.
+        if !reversed
+            && !range.is_empty()
+            && let Some(text) = self.text.get(range.clone())
+            && let Some((offset, _)) = text.trim_end().char_indices().next_back()
+        {
+            return range.start + offset;
+        }
+        self.cursor_offset(range.start)
+    }
+
     pub fn cursor_offset(&self, offset: usize) -> usize {
         // A click in the indentation or beyond the last token still belongs
         // to this line. Do not skip blank lines to find an unrelated node.

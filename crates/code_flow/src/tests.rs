@@ -413,6 +413,33 @@ int adjust(int x) { return x; }"#;
 }
 
 #[test]
+fn the_active_end_of_a_selection_determines_the_current_function_and_check() {
+    let text = "int one() { return 1; }\nbool two(int x) {\n    return first(x) || second(x);\n}\n";
+    let (source, _) = parse(text);
+    let second = text.find("second(x)").expect("last operand");
+    let range = text.find("one").expect("first function")..second + "second(x)".len();
+    let head = source.selection_offset(&range, false);
+    let tail = source.selection_offset(&range, true);
+    assert_eq!(source.at(head).expect("forward").name, "two");
+    assert_eq!(source.at(tail).expect("backward").name, "one");
+    assert_eq!(head, range.end - 1);
+    assert_eq!(tail, range.start);
+    let through_newline = 0..source.lines[1];
+    assert_eq!(
+        source.selection_offset(&through_newline, false),
+        source.lines[1] - 2
+    );
+    let indent = source.lines[2]..range.end;
+    assert_eq!(source.selection_offset(&indent, true), source.lines[2] + 4);
+    let (unicode, _) = parse("int main() { int 값 = 5; }");
+    let name = unicode.text.find('값').expect("identifier");
+    assert_eq!(
+        unicode.selection_offset(&(0..name + '값'.len_utf8()), false),
+        name
+    );
+}
+
+#[test]
 fn cursor_locates_folded_statements_and_individual_checks_on_the_same_line() {
     let text = "bool test(int x) {\n    int a = x;\n    a += 1;\n    if (a < 0) return false;\n    int b = a;\n    a += 1;   \n    return ok(a) || ok(b) || ok(x);\n}\n";
     let (source, _) = parse(text);

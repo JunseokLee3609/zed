@@ -302,14 +302,10 @@ impl CodeFlow {
             .filter(|node| expanded.contains(&node.key))
             .map(|node| node.site.path.clone())
             .collect();
+        let offset = self.cursor_offset();
         let site = Site {
             path: self.path.clone(),
-            span: if self.selection.is_empty() {
-                let offset = self.cursor_offset();
-                offset..offset
-            } else {
-                self.selection.clone()
-            },
+            span: offset..offset,
         };
         self.rendering = Some(cx.spawn(async move |this, cx| {
             let graph = cx

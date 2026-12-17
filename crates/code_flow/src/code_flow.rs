@@ -133,6 +133,7 @@ pub struct CodeFlow {
     buffer: Option<Entity<Buffer>>,
     path: PathBuf,
     selection: Range<usize>,
+    selection_reversed: bool,
     reveal_cursor: bool,
     cursor_expansion: CursorExpansion,
     snapshot: Option<language::BufferSnapshot>,
@@ -268,6 +269,7 @@ impl CodeFlow {
                     buffer: None,
                     path: PathBuf::new(),
                     selection: 0..0,
+                    selection_reversed: false,
                     reveal_cursor: false,
                     cursor_expansion: CursorExpansion::default(),
                     snapshot: None,
@@ -375,6 +377,7 @@ impl CodeFlow {
             self.path.clear();
             self.current = None;
             self.selection = 0..0;
+            self.selection_reversed = false;
             self.snapshot = None;
             self.graph = Arc::default();
             self.incomplete = false;
@@ -420,16 +423,18 @@ impl CodeFlow {
             .unwrap_or_else(|| PathBuf::from(format!("Untitled-{:?}", anchor.buffer_id)));
         let switched = self.buffer.as_ref() != Some(&buffer) || self.path != path;
         let range = head.min(tail)..head.max(tail);
+        let reversed = head < tail;
         if !changed
             && !switched
             && self.source.is_some()
-            && self.selection != range
+            && (self.selection != range || self.selection_reversed != reversed)
             && self.navigating.as_ref().is_none_or(Task::is_ready)
         {
             self.reveal_cursor = true;
         }
         if switched || self.preferences.follow {
             self.selection = range;
+            self.selection_reversed = reversed;
         }
         if !changed && !switched {
             self.clear_highlight(cx);
@@ -511,7 +516,11 @@ impl CodeFlow {
                     && this.source.is_some()
                     && source
                         .as_ref()
-                        .and_then(|source| source.at(this.selection.start))
+                        .and_then(|source| {
+                            source
+                                .at(source
+                                    .selection_offset(&this.selection, this.selection_reversed))
+                        })
                         .is_none_or(|function| function.incomplete)
                 {
                     cx.notify();
@@ -537,13 +546,9 @@ impl CodeFlow {
     }
 
     fn cursor_offset(&self) -> usize {
-        if self.selection.is_empty()
-            && let Some(source) = &self.source
-        {
-            source.cursor_offset(self.selection.start)
-        } else {
-            self.selection.start
-        }
+        self.source.as_ref().map_or(self.selection.start, |source| {
+            source.selection_offset(&self.selection, self.selection_reversed)
+        })
     }
 
     fn reset_cursor_tracking(&mut self) {
@@ -670,27 +675,32 @@ impl CodeFlow {
         self.selected.clear();
         let offset = self.cursor_offset();
         let current = self.source.as_ref().and_then(|source| source.at(offset));
-        let mut target: Option<&analysis::Vertex> = None;
+        let mut target = None;
         for vertex in &self.graph.vertices {
             let span = &vertex.site.span;
-            if vertex.site.path == self.path
-                && (span.contains(&offset)
-                    || (!self.selection.is_empty()
-                        && span.start < self.selection.end
-                        && span.end > self.selection.start)
-                    || (vertex.kind == analysis::Kind::Function
-                        && current.is_some_and(|f| f.name_range == *span)))
+            if vertex.site.path != self.path {
+                continue;
+            }
+            let function = vertex.kind == analysis::Kind::Function;
+            let at_cursor = span.contains(&offset)
+                || (function && current.is_some_and(|current| current.name_range == *span));
+            if at_cursor
+                || (!self.selection.is_empty()
+                    && span.start < self.selection.end
+                    && span.end > self.selection.start)
             {
                 self.selected.insert(vertex.key.clone());
-                if target.is_none_or(|previous| {
-                    (vertex.kind == analysis::Kind::Function, span.len())
+            }
+            if at_cursor
+                && target.is_none_or(|previous: &analysis::Vertex| {
+                    (function, span.len())
                         < (
                             previous.kind == analysis::Kind::Function,
                             previous.site.span.len(),
                         )
-                }) {
-                    target = Some(vertex);
-                }
+                })
+            {
+                target = Some(vertex);
             }
         }
         if std::mem::take(&mut self.reveal_cursor)

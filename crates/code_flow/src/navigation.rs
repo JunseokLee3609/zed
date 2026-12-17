@@ -12,6 +12,7 @@ pub(super) struct TabView {
 
 pub(super) struct Visit {
     site: Site,
+    selection_reversed: bool,
     mode: Mode,
     view: TabView,
     flow_root: Option<String>,
@@ -28,6 +29,7 @@ impl CodeFlow {
                 path: self.path.clone(),
                 span: self.selection.clone(),
             },
+            selection_reversed: self.selection_reversed,
             mode: self.preferences.mode,
             view: self.tab_view(cx),
             flow_root: self.flow_root.clone(),
@@ -184,7 +186,13 @@ impl CodeFlow {
             if destination.site.path.as_os_str().is_empty() {
                 self.rebuild(cx);
             } else {
-                self.jump(destination.site, false, window, cx);
+                self.navigate(
+                    destination.site,
+                    destination.selection_reversed,
+                    false,
+                    window,
+                    cx,
+                );
             }
             cx.notify();
         }
@@ -193,6 +201,17 @@ impl CodeFlow {
     pub(super) fn jump(
         &mut self,
         site: Site,
+        record: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate(site, false, record, window, cx);
+    }
+
+    fn navigate(
+        &mut self,
+        site: Site,
+        reversed: bool,
         record: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -245,6 +264,11 @@ impl CodeFlow {
                     let range = buffer.anchor_before(start)..buffer.anchor_after(end);
                     let snapshot = editor.buffer().read(cx).snapshot(cx);
                     if let Some(range) = snapshot.anchor_range_in_buffer(range) {
+                        let range = if reversed {
+                            range.end..range.start
+                        } else {
+                            range
+                        };
                         editor.change_selections(
                             SelectionEffects::scroll(Autoscroll::center()).unfold(),
                             window,
@@ -257,6 +281,7 @@ impl CodeFlow {
                 .log_err();
             this.update(cx, |this, cx| {
                 this.selection = site.span;
+                this.selection_reversed = reversed;
                 this.sync(editor, true, cx);
                 cx.notify();
             })
