@@ -775,6 +775,7 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
     cx.spawn_in(window, async move |workspace_handle, cx| {
         let project_panel = ProjectPanel::load(workspace_handle.clone(), cx.clone());
         let outline_panel = OutlinePanel::load(workspace_handle.clone(), cx.clone());
+        let code_flow = code_flow::CodeFlow::load(workspace_handle.clone(), cx.clone());
         let terminal_panel = TerminalPanel::load(workspace_handle.clone(), cx.clone());
         let git_panel = GitPanel::load(workspace_handle.clone(), cx.clone());
         let channels_panel =
@@ -799,6 +800,7 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
         futures::join!(
             add_panel_when_ready(project_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(outline_panel, workspace_handle.clone(), cx.clone()),
+            add_panel_when_ready(code_flow, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(terminal_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(git_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(channels_panel, workspace_handle.clone(), cx.clone()),
@@ -1303,6 +1305,16 @@ fn register_actions(
                 cx,
                 |_, _, _| None,
             );
+        })
+        .register_action(|workspace, _: &code_flow::Toggle, window, cx| {
+            if workspace
+                .panel::<code_flow::CodeFlow>(cx)
+                .is_some_and(|panel| panel.read(cx).is_active())
+            {
+                workspace.close_panel::<code_flow::CodeFlow>(window, cx);
+            } else {
+                workspace.focus_panel::<code_flow::CodeFlow>(window, cx);
+            }
         })
         .register_action(open_project_settings_file)
         .register_action(open_project_tasks_file)

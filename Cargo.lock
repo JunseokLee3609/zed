@@ -3221,6 +3221,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "code_flow"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "collections",
+ "db",
+ "editor",
+ "gpui",
+ "language",
+ "objc2-app-kit 0.3.2",
+ "parking_lot",
+ "project",
+ "serde",
+ "serde_json",
+ "settings",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-cpp",
+ "ui",
+ "util",
+ "workspace",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -23236,6 +23260,7 @@ dependencies = [
  "cli",
  "client",
  "clock",
+ "code_flow",
  "codestral",
  "collab_ui",
  "collections",
